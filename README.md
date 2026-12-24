@@ -30,6 +30,8 @@ A Chrome extension that allows you to adjust the width of Google Gemini's chat i
 
 `npm install` and `npm test` (only needed for development).
 
+GitHub also runs `npm run test:browser` on every pull request: it loads the extension in Chromium and presses real keys. See `.github/workflows/test.yml` for what it needs.
+
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
