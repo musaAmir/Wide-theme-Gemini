@@ -1,10 +1,7 @@
 const STORAGE_KEY = 'geminiWidth';
 const MIN_WIDTH = 160;
 const WIDTH_STEP = 10;
-const DEFAULT_WIDTH = Math.min(Math.floor(window.innerWidth * 0.8), 1200);
-
-let geminiWidth = Number(localStorage.getItem(STORAGE_KEY)) || DEFAULT_WIDTH;
-let rafId = null;
+const FULL_WIDTH = 'full';
 
 const getBounds = () => {
   const max = Math.max(1, Math.floor(window.innerWidth));
@@ -17,16 +14,38 @@ const clampWidth = (value) => {
   return Math.min(Math.max(value, min), max);
 };
 
-geminiWidth = clampWidth(geminiWidth);
+const readSavedWidth = () => {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved === FULL_WIDTH) return FULL_WIDTH;
+  const width = Number(saved);
+  return Number.isFinite(width) && width > 0 ? width : null;
+};
 
-const saveWidth = (value) => {
-  localStorage.setItem(STORAGE_KEY, String(value));
+// What the user chose: a number of pixels, FULL_WIDTH, or null for the default.
+let chosenWidth = readSavedWidth();
+let rafId = null;
+
+// What fits right now. A narrow window only limits this, never the saved choice, so the
+// chosen width comes back when the window grows again.
+const getWidth = () => {
+  const { max } = getBounds();
+  if (chosenWidth === FULL_WIDTH) return max;
+  return clampWidth(chosenWidth ?? Math.min(Math.floor(max * 0.8), 1200));
+};
+
+const chooseWidth = (value) => {
+  chosenWidth = value;
+  if (value === null) {
+    localStorage.removeItem(STORAGE_KEY);
+  } else {
+    localStorage.setItem(STORAGE_KEY, String(value));
+  }
 };
 
 let widthStyle = null;
 
 const applyStyles = () => {
-  const w = geminiWidth;
+  const w = getWidth();
   if (!widthStyle) {
     widthStyle = document.createElement('style');
     widthStyle.id = 'gwide-width';
@@ -75,8 +94,6 @@ const scheduleApply = () => {
 };
 
 (function initUI() {
-  const { min, max } = getBounds();
-
   const styleElement = document.createElement('style');
   styleElement.textContent = `
     .gwide-wrapper {
@@ -93,13 +110,19 @@ const scheduleApply = () => {
       border-radius: 50%;
       border: 1px solid rgba(255, 255, 255, 0.05);
       background: rgba(16, 17, 19, 0.9);
-      color: #4a4f57;
+      color: #c4c7c5;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
       padding: 0;
+    }
+    .gwide-toggle:focus-visible,
+    .gwide-slider:focus-visible,
+    .gwide-action:focus-visible {
+      outline: 2px solid #a8c7fa;
+      outline-offset: 2px;
     }
     .gwide-toggle svg {
       width: 18px;
@@ -133,10 +156,14 @@ const scheduleApply = () => {
       width: 100%;
       accent-color: #6f7a86;
     }
-    .gwide-reset {
+    .gwide-actions {
+      display: flex;
+      justify-content: space-between;
       margin-top: 8px;
+    }
+    .gwide-action {
       font-size: 11px;
-      color: #6f7a86;
+      color: #9aa0a6;
       cursor: pointer;
       text-decoration: underline;
       background: none;
@@ -149,27 +176,28 @@ const scheduleApply = () => {
   const wrapper = document.createElement('div');
   wrapper.className = 'gwide-wrapper';
   wrapper.innerHTML = `
-    <button class="gwide-toggle" title="Adjust Gemini width" aria-label="Adjust Gemini width">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <button class="gwide-toggle" type="button" title="Adjust Gemini width" aria-label="Adjust Gemini width" aria-expanded="false" aria-controls="gwide-panel">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 12h16"/>
-        <path d="M12 4v16"/>
+        <path d="M8 8l-4 4 4 4"/>
+        <path d="M16 8l4 4-4 4"/>
       </svg>
     </button>
-    <div class="gwide-panel hidden">
+    <div class="gwide-panel hidden" id="gwide-panel">
       <div class="gwide-row">
         <span>Width</span>
-        <strong id="gwide-value">${geminiWidth}px</strong>
+        <strong id="gwide-value"></strong>
       </div>
       <input
         type="range"
         class="gwide-slider"
-        min="${min}"
-        max="${max}"
         step="${WIDTH_STEP}"
-        value="${geminiWidth}"
         aria-label="Gemini width"
       />
-      <button class="gwide-reset" type="button">Reset to default</button>
+      <div class="gwide-actions">
+        <button class="gwide-action gwide-reset" type="button">Reset to default</button>
+        <button class="gwide-action gwide-full" type="button">Full width</button>
+      </div>
     </div>
   `;
 
@@ -180,48 +208,61 @@ const scheduleApply = () => {
   const panel = wrapper.querySelector('.gwide-panel');
   const toggleBtn = wrapper.querySelector('.gwide-toggle');
   const resetBtn = wrapper.querySelector('.gwide-reset');
+  const fullBtn = wrapper.querySelector('.gwide-full');
 
-  const updateValueDisplay = () => {
-    if (valueEl) valueEl.textContent = `${geminiWidth}px`;
+  const updateControls = () => {
+    const { min, max } = getBounds();
+    const width = getWidth();
+    slider.min = min;
+    slider.max = max;
+    slider.value = width;
+    valueEl.textContent = chosenWidth === FULL_WIDTH ? 'Full' : `${width}px`;
   };
 
-  const updateSliderBounds = () => {
-    const { min: newMin, max: newMax } = getBounds();
-    slider.min = newMin;
-    slider.max = newMax;
-    if (geminiWidth > newMax || geminiWidth < newMin) {
-      geminiWidth = clampWidth(geminiWidth);
-      slider.value = geminiWidth;
-      updateValueDisplay();
-      saveWidth(geminiWidth);
-      scheduleApply();
-    }
+  const setWidth = (value) => {
+    chooseWidth(value);
+    updateControls();
+    scheduleApply();
   };
 
-  slider.addEventListener('input', (event) => {
-    const nextWidth = clampWidth(Number(event.target.value));
-    geminiWidth = nextWidth;
-    saveWidth(geminiWidth);
-    updateValueDisplay();
-    scheduleApply();
-  });
+  const setPanelOpen = (open) => {
+    panel.classList.toggle('hidden', !open);
+    toggleBtn.setAttribute('aria-expanded', String(open));
+  };
 
-  resetBtn.addEventListener('click', () => {
-    geminiWidth = clampWidth(DEFAULT_WIDTH);
-    slider.value = geminiWidth;
-    saveWidth(geminiWidth);
-    updateValueDisplay();
-    scheduleApply();
-  });
+  slider.addEventListener('input', () => setWidth(clampWidth(Number(slider.value))));
+  resetBtn.addEventListener('click', () => setWidth(null));
+  fullBtn.addEventListener('click', () => setWidth(FULL_WIDTH));
 
   toggleBtn.addEventListener('click', () => {
-    if (!panel) return;
-    panel.classList.toggle('hidden');
+    setPanelOpen(panel.classList.contains('hidden'));
+  });
+
+  wrapper.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || panel.classList.contains('hidden')) return;
+    event.stopPropagation();
+    setPanelOpen(false);
+    toggleBtn.focus();
+  });
+
+  document.addEventListener('pointerdown', (event) => {
+    if (!wrapper.contains(event.target)) setPanelOpen(false);
   });
 
   window.addEventListener('resize', () => {
-    updateSliderBounds();
+    updateControls();
+    scheduleApply();
   });
+
+  // Keep other open Gemini tabs in step with the one where the width was changed.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY && event.key !== null) return;
+    chosenWidth = readSavedWidth();
+    updateControls();
+    scheduleApply();
+  });
+
+  updateControls();
 })();
 
 applyStyles();
