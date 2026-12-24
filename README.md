@@ -5,6 +5,7 @@ A Chrome extension that allows you to adjust the width of Google Gemini's chat i
 ## Features
 
 - Adjustable width slider
+- Full width button that follows the window size
 - Dark mode compatible
 - Persistent settings
 - Smooth resizing
@@ -19,11 +20,17 @@ A Chrome extension that allows you to adjust the width of Google Gemini's chat i
 ## Usage
 
 1. Open [Google Gemini](https://gemini.google.com/)
-2. Look for the slider in the bottom right corner
-3. Drag to adjust the chat width
-4. Settings are automatically saved
+2. Click the round button in the bottom right corner
+3. Drag the slider to adjust the chat width, or click **Full width**
+4. Your choice is saved automatically. A narrow window limits the width only while it is narrow
 
 
+
+## Tests
+
+`npm install` and `npm test` (only needed for development).
+
+GitHub also runs `npm run test:browser` on every pull request: it loads the extension in Chromium and presses real keys. See `.github/workflows/test.yml` for what it needs.
 
 ## License
 
